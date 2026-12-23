@@ -101,3 +101,41 @@ ULONG GetProcessLockOffset() {
 
 	return processLockOffset;
 }
+
+/*
+- Description:
+- FindPidByName is responsible for finding a process's PID by name.
+*
+- Parameters:
+- @processName [WCHAR*]   -- Process name to find.
+- @pid         [ULONG*]   -- Output found PID.
+*
+- Returns:
+- @status      [NTSTATUS] -- Whether successfully found or not.
+*/
+_IRQL_requires_max_(APC_LEVEL)
+BOOLEAN TryUnlinkEntrySafe(_Inout_ PLIST_ENTRY Entry)
+{
+	if (Entry == nullptr) {
+		return FALSE;
+	}
+
+	PLIST_ENTRY NextEntry = Entry->Flink;
+	PLIST_ENTRY PrevEntry = Entry->Blink;
+
+	if (NextEntry == nullptr || PrevEntry == nullptr) {
+		return FALSE;
+	}
+
+	if (NextEntry == Entry && PrevEntry == Entry) {
+		return FALSE;
+	}
+
+	if (NextEntry->Blink != Entry || PrevEntry->Flink != Entry) {
+		return FALSE;
+	}
+
+	RemoveEntryList(Entry);
+	InitializeListHead(Entry);
+	return TRUE;
+}

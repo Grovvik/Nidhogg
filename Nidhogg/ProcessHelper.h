@@ -15,6 +15,9 @@ ULONG FindPidByName(_In_ const wchar_t* processName);
 _IRQL_requires_max_(APC_LEVEL)
 ULONG GetProcessLockOffset();
 
+_IRQL_requires_max_(APC_LEVEL)
+BOOLEAN TryUnlinkEntrySafe(_Inout_ PLIST_ENTRY Entry);
+
 constexpr auto IsValidPid = [](ULONG pid) -> bool {
 	return pid > SYSTEM_PROCESS_PID;
 };
